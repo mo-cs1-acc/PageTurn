@@ -14,14 +14,6 @@ h3 {
 
 }
 
-/*for mobile specifically*/
-button {
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  outline: none;
-}
-
 
 /*flexboxes are amazing*/
 #canvas-container {
@@ -55,19 +47,19 @@ button {
 }
 
 #backward-page {
-  width: 20dvw;
+  width: 128px;
 
 }
 
 #noturn-area {
   all: unset;
   height: 100dvh;
-  width: 60dvw;
+  width: calc(100dvw - 256px);
 
 }
 
 #forward-page {
-  width: 20dvw;
+  width: 128px;
 
 }
 
@@ -154,21 +146,33 @@ button {
   background-color: rgba(0,0,0,0.2);
   font: inherit;
   box-sizing: content-box;
-
 }
 
-#settings {
-  anchor-name: --settings;
-
+/* automatically transparent overlay */
+#popover-overlay {
+  all:unset;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  width: 100dvw;
+  z-index: 2;
+  pointer-events: none;
 }
 
-.popover-menu {
+#settings-popover {
+  opacity: 0;
   position: fixed;
   border: 1px solid black;
+  background-color: white;
   inset: auto;
   margin: 0;
   padding: 16px;
   box-sizing: border-box;
+  border-radius: 1dvh;
+  z-index: 3;
+
+  right: calc(1.5dvh + 0.5dvw);
+  bottom: 11.5dvh;
 }
 
 .popover-ul {
@@ -186,12 +190,6 @@ button {
   align-items: center;
   gap: 16px;
 
-}
-
-#settings-popover {
-  position-anchor: --settings;
-  right: anchor(right);
-  bottom: calc(anchor(top) + 3dvh)
 }
 
 /*taken from w3schools*/
@@ -252,13 +250,19 @@ input:checked + .slider:before {
 
 }
 
+.settingslist-button {
+  font-family: "EB Garamond", Garamond, serif;
+  font-size: 1em;
+  cursor: pointer;
+}
+
 #page-preview {
   position: fixed;
   inset: 0;
   background-color: white;
   display: none;
   flex-direction: column;
-  z-index: 2;
+  z-index: 3;
 }
 
 #preview-canvascontainer {
@@ -286,7 +290,7 @@ input:checked + .slider:before {
   font-family: "EB Garamond", Garamond, serif;
   font-weight: normal;
   font-size: 1.5em;
-
+  cursor: pointer;
 }
 
 @media only screen and (orientation: portrait) {
@@ -299,4 +303,11 @@ input:checked + .slider:before {
   #halfturn {
     display: flex;
   }
+}
+
+/*for mobile specifically*/
+button {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none; 
 }

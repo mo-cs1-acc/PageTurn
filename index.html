@@ -39,15 +39,31 @@
 			</div>
 			<div class="bar-section" id="bottom-right">
 				<button class="icon-button" id="pdf-export" title="Export">⤓</button>
-				<button class="icon-button" id="settings" title="Settings" popovertarget="settings-popover">⚙</button>
+				<button class="icon-button" id="settings" title="Settings">⚙</button>
 			</div>
 		</footer>
 
 	</div>
 
-	<div class="popover-menu" id="settings-popover" popover>
+	<!--Native popovers don't work on older browsers, hence the workaround-->
+	<button id="popover-overlay"></button>
+	<div id="settings-popover">
 		<h3>Settings</h3>
 		<ul class="popover-ul" id="settings-list">
+			<li id="fastmode">
+				<span>Low graphics mode</span>
+				<span><label class="switch">
+					<input type="checkbox" id="fastmode-toggle">
+					<span class="slider"></span>
+				</label></span>
+			</li>
+			<li id="preload">
+				<span>Automatic preload</span>
+				<span><label class="switch">
+					<input type="checkbox" id="preload-toggle" checked>
+					<span class="slider"></span>
+				</label></span>
+			</li>
 			<li id="cover-onepage">
 				<span>Single first page</span>
 				<span><label class="switch">
@@ -67,7 +83,9 @@
 			</li>
 			<li id="reset-settings">
 				<button class="settingslist-button" id="reset-button">Reset all settings</button>
-
+			</li>
+			<li id="preloadall">
+				<button class="settingslist-button" id="preloadall-button" disabled>Preload all (for small PDFs)</button>
 			</li>
 		</ul>
 
@@ -90,8 +108,7 @@
 
 		<footer class="previewbar" id="preview-bottombar">
 			<button class="previewaction-button" id="crop-button">Crop page</button>
-			<button class="previewaction-button" id="autocrop-button">Autocrop selected pages</button>
-			<button class="previewaction-button" id="autocropall-button">Autocrop all pages</button>
+			<!--Autocrop? Copy, paste, add, delete?-->
 		</footer>
 	</div>
 

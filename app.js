@@ -10,10 +10,11 @@ let resizeTimeout = null; //also necessary for the first time the resize listene
 let pagesCache = []; //this is an awesome idea
 let spreadMap = [];
 let spreadStart = 0;
-let wideScreen = window.innerWidth > window.innerHeight; //better than just window.width etc.
+let wideScreen = document.documentElement.clientWidth > document.documentElement.clientHeight; //does not take zoom into account
+let outputScale = 1;
 
-let singleFirstPage = false; //only applicable to widescreen devices
-let halfTurn = false;
+let settingsPopoverVisible = false; //tracks if popover is visible
+let preloadTimeout = null; //similar to resizeTimeout, actually basically just a copy
 let isHalfTurned = false; //tracks current state of turn
 
 const pdfInput = document.getElementById('pdf-upload'); //used to be querySelector, but this is consistent
@@ -39,19 +40,37 @@ let forButtonTimeout = null;
 //bottom buttons
 const previewButton = document.getElementById('preview');
 const exportButton = document.getElementById('pdf-export');
+const settingsButton = document.getElementById('settings');
 
 const pagePreview = document.getElementById('page-preview');
 const closePreview = document.getElementById('close-preview');
-const previewSelected = [];
+const previewSelected = []; //the selected pages within preview
 
-//Settings popover
+const popoverOverlay = document.getElementById('popover-overlay');
+
+//Settings popover elements
 const settingsPopover = document.getElementById('settings-popover');
+const popoverFastMode = document.getElementById('fastmode-toggle');
+const popoverPreloadAuto = document.getElementById('preload-toggle')
 const popoverSingleFirstPage = document.getElementById('cover-onepage-toggle');
 const popoverHalfTurn = document.getElementById('halfturn-toggle');
 const popoverTurnArea = document.getElementById('turnarea-button');
 const popoverReset = document.getElementById('reset-button');
+const popoverPreloadAll = document.getElementById('preloadall-button');
+
+getOutputScale(); //must be called after popover declaration, but anywhere below is also fine
+
+function getOutputScale() {
+	const dpr = window.devicePixelRatio || 1;
+	if (popoverFastMode.checked === true) {
+		outputScale = Math.max(dpr, 1.25); //dpr if it is higher, else 1.25x
+	} else {
+		outputScale = Math.min(dpr * 1.5, 3); //dpr*1.5 will be between 1.5 and 4.5, but 4.5 is too much
+	}
+}
 
 function buildSpreadMap() {
+	if (!pdfDocGlobal) return;
 
 	const portraitMap = pagesCache.map(function(e) {
 		const vp = e.getViewport({scale: 1});
@@ -63,7 +82,7 @@ function buildSpreadMap() {
 
 	for (let i = 0; i < pdfDocGlobal.numPages; i++) { //settled on a 0-index, but 1-index is nearly as viable
         //Only 1 page left, or screen isn't wide, or current page isn't portrait
-        if ((i===0 && singleFirstPage === true) || i + 1 >= pdfDocGlobal.numPages || wideScreen === false || portraitMap[i] === false || portraitMap[i + 1] === false) {
+        if ((i===0 && popoverSingleFirstPage.checked === true) || i + 1 >= pdfDocGlobal.numPages || wideScreen === false || portraitMap[i] === false || portraitMap[i + 1] === false) {
             spreadMap[i] = 1;
         } else {
             spreadMap[i] = 2;
@@ -73,21 +92,18 @@ function buildSpreadMap() {
 
 function renderPage(page, pageDiv, pagesPerSpread) {
 	const canvas = pageDiv.querySelector('canvas');
-	const ctx = canvas.getContext('2d');
+	const ctx = canvas.getContext('2d'); //alpha false speeds up load, but looks bad here so no need
   
   	const unscaledViewport = page.getViewport({scale: 1});
 
-	const availableWidth = (window.innerWidth-10)/pagesPerSpread;
-	const availableHeight = window.innerHeight - 10;
+	const availableWidth = (document.documentElement.clientWidth-10)/pagesPerSpread;
+	const availableHeight = document.documentElement.clientHeight - 10;
 
 	const scaleX = availableWidth / unscaledViewport.width;
 	const scaleY = availableHeight / unscaledViewport.height;
 	const fitScale = Math.min(scaleX, scaleY);
 
 	const viewport = page.getViewport({scale: fitScale});
-
-	//sets value to 4 (or higher, but not likely)
-	const outputScale = Math.max(window.devicePixelRatio, 4);
 
 	//crispy
 	canvas.height = Math.floor(viewport.height * outputScale);
@@ -98,11 +114,14 @@ function renderPage(page, pageDiv, pagesPerSpread) {
 
 	const transform = [outputScale, 0, 0, outputScale, 0, 0];
 
-	page.render({canvasContext: ctx, transform: transform, viewport: viewport}); //this is simpler than prev code
+	return page.render({canvasContext: ctx, transform: transform, viewport: viewport}).promise; //this is simpler than prev code
 }
 
-function updateDisplay() {
+async function updateDisplay() {
 	if (pdfDocGlobal === null) return;
+
+	clearTimeout(preloadTimeout);
+
 	pageNum.value = currentSpreadIndex+1;
 	pageRange.value = currentSpreadIndex+1;
 
@@ -115,9 +134,14 @@ function updateDisplay() {
 		.map (function() {return '<div class="page"><canvas></canvas></div>'})
 		.join('');
 
-	pages.forEach(function(page,index) {
-		renderPage(page, container.children[index], pages.length);
+	const renderPromises = pages.map(function(page,index) {
+		return renderPage(page, container.children[index], pages.length);
 	});
+
+	await Promise.all(renderPromises);
+
+	//half a second just because preloadAuto doesn't STOP running, so better be safe than sorry
+	preloadTimeout = setTimeout(preloadAuto, 500);
 }
 
 function getSpreadStart() {
@@ -133,19 +157,18 @@ window.addEventListener('resize', function() { //timeouts are fun
 	//clears prev wait
 	clearTimeout(resizeTimeout);
 
-	//waits 200 ms
+	//waits 250 ms
 	resizeTimeout = setTimeout(function () {
-		wideScreen = window.innerWidth > window.innerHeight;
+		wideScreen = document.documentElement.clientWidth > document.documentElement.clientHeight;
 		if (wideScreen === true) {
 			isHalfTurned = false;
 		}
 
-		if (pdfDocGlobal !== null) {
-			buildSpreadMap();
-			updateDisplay();
-		}
+		buildSpreadMap();
+		updateDisplay();
+		
 
-	}, 200);
+	}, 250);
 
 });
 
@@ -162,7 +185,7 @@ pdfInput.addEventListener('change', function() {
 
 	pdfDocGlobal = null; //resets pdfDocGlobal, might change later
 
-	isHalfTurned = false; //where else to put this
+	isHalfTurned = false;
 
 	nameInfo = document.getElementById('name-info');
 	pdfDGName = file.name;
@@ -185,7 +208,9 @@ pdfInput.addEventListener('change', function() {
 			pageNum = document.getElementById('page-num');
 			pageCount = document.getElementById('page-count');  
 			pageNum.style.width = String(pdfDocGlobal.numPages).length + "ch"; //ch is pretty nice for a monospaced font
-			pageCount.textContent = pdfDocGlobal.numPages; 
+			pageCount.textContent = pdfDocGlobal.numPages;
+			popoverPreloadAll.disabled = false;
+			popoverPreloadAll.textContent = 'Preload all (for small PDFs)';
 
 			//loads all PDFs to minimise delay
 			const pagePromises = [];
@@ -201,6 +226,92 @@ pdfInput.addEventListener('change', function() {
 	reader.readAsArrayBuffer(file);
 
 });
+
+async function preloadAll(targetPixels) {
+	if (!pdfDocGlobal) return;
+
+	const currentDoc = pdfDocGlobal;
+
+	//one canvas
+	const canvas = document.createElement('canvas');
+	const ctx = canvas.getContext('2d', {alpha: false});
+
+	for (let i = 0; i < pagesCache.length; i++) { //almost identical to renderPage
+		if (currentDoc !== pdfDocGlobal) break; //stops loading on new doc upload
+
+		const page = pagesCache[i]; //one at a time
+		const unscaledViewport = page.getViewport({scale: 1});
+
+		//gets the higher value of the two
+		const maxDimension = Math.max(unscaledViewport.width, unscaledViewport.height);
+		const scale = targetPixels/maxDimension;
+
+		const viewport = page.getViewport({scale: scale});
+
+		canvas.width = Math.max(1, Math.floor(viewport.width));
+		canvas.height = Math.max(1, Math.floor(viewport.height));
+
+		// Sequential await just in case
+		await page.render({canvasContext: ctx, viewport: viewport}).promise;
+
+	}
+
+	//clears canvas
+	canvas.width = 0;
+	canvas.height = 0;
+
+}
+
+async function preloadAuto() {
+	if (!pdfDocGlobal || !popoverPreloadAuto.checked) return;
+
+	const currentDoc = pdfDocGlobal;
+	const currentSpread = spreadStart;
+	const preloadPages = [];
+
+	if(canGoNextSpread()) {
+		const nextStart = spreadStart + spreadMap[spreadStart];
+		for (let i = 0; i < spreadMap[nextStart]; i++) {
+			preloadPages.push(nextStart + i);
+		}
+	}
+
+	if (spreadStart > 0) {
+		let prevIndex = 0;
+		while (prevIndex + spreadMap[prevIndex] < spreadStart) {
+			prevIndex += spreadMap[prevIndex];
+		}
+		for (let i = 0; i < spreadMap[prevIndex]; i++) {
+			preloadPages.push(prevIndex + i);
+		}
+	}
+
+	//probably should be a function
+	const canvas = document.createElement('canvas');
+	const ctx = canvas.getContext('2d', { alpha: false });
+
+	for (let i = 0; i < preloadPages.length; i++) {
+		if (currentDoc !== pdfDocGlobal || currentSpread !== spreadStart) break;
+
+		const page = pagesCache[preloadPages[i]];
+		const unscaledViewport = page.getViewport({ scale: 1 });
+		const maxDimension = Math.max(unscaledViewport.width, unscaledViewport.height);
+		
+		const scale = 1 / maxDimension;
+		const viewport = page.getViewport({scale: scale});
+
+		canvas.width = Math.max(1, Math.floor(viewport.width));
+		canvas.height = Math.max(1, Math.floor(viewport.height));
+
+		await page.render({canvasContext: ctx, viewport: viewport}).promise;
+	}
+
+	// Clean up memory
+	canvas.width = 0;
+	canvas.height = 0;
+
+}
+
 
 function nextSpread() { //simple enough, no checks necessary here
 	getSpreadStart();
@@ -282,10 +393,19 @@ pageForward.addEventListener('click', function() {
 	}
 });
 
-pageRange.addEventListener('input', function() { //this was incredibly easy to code, love it
+//this took a while
+function pageRangeListener(e) {
+	e.target.blur();
+	//no input if fastmode, and no change if notfastmode (is the latter necessary?)
+	if ((e.type === 'input' && popoverFastMode.checked === true) || (e.type === 'change' && popoverFastMode.checked === false)) return;
 	currentSpreadIndex = parseInt(pageRange.value, 10) - 1;
 	updateDisplay();
-});
+
+}
+
+//the event listener only KEEPS its type of event, so both are necessary
+pageRange.addEventListener('input', pageRangeListener);
+pageRange.addEventListener('change', pageRangeListener);
 
 pageInfo.addEventListener('change', function(e) {
 	e.target.blur();
@@ -322,6 +442,7 @@ closePreview.addEventListener('click', function() {
 })
 
 exportButton.addEventListener('click', async function() { //downloads for user, thank you tutorial!
+	exportButton.blur();
 	if (!pdfDocGlobal) return;
 	const exportData = await pdfDocGlobal.saveDocument();
 	const exportBlob = new Blob([exportData], {type: 'application/pdf'});
@@ -334,7 +455,6 @@ exportButton.addEventListener('click', async function() { //downloads for user, 
 	exportHyperlink.style.display = "none";
 	document.body.appendChild(exportHyperlink);
 
-	//I am inevitable
 	exportHyperlink.click();
 
 	//deletes temp element and exportUrl to free space
@@ -342,20 +462,52 @@ exportButton.addEventListener('click', async function() { //downloads for user, 
 	exportHyperlink.remove();
 });
 
-popoverSingleFirstPage.addEventListener('change', function() {
-	singleFirstPage = popoverSingleFirstPage.checked;
-	if (pdfDocGlobal !== null) {
-		buildSpreadMap();
-		updateDisplay();
+popoverOverlay.addEventListener('click', function() {
+	popoverOverlay.blur(); //otherwise the settings opens and closes VERY weirdly
+	settingsButton.click();
+});
+
+settingsButton.addEventListener('click', function() {
+	settingsButton.blur();
+	if (settingsPopoverVisible === false) {
+		popoverOverlay.style.pointerEvents = 'auto';
+		settingsPopover.style.pointerEvents = 'auto';
+		settingsPopover.style.transition = 'opacity 400ms'; //...with this
+		settingsPopover.style.opacity = '1';
+		settingsPopoverVisible = true;
+	} else {
+		popoverOverlay.style.pointerEvents = 'none';
+		settingsPopover.style.pointerEvents = 'none';
+		settingsPopover.style.transition = 'opacity 200ms';
+		settingsPopover.style.opacity = '0';
+		settingsPopoverVisible = false;
 	}
+
+});
+
+popoverFastMode.addEventListener('change', function() {
+	if (popoverFastMode.checked === true) {
+		popoverPreloadAuto.checked = true;
+	}
+
+	getOutputScale();
+	updateDisplay();
+
+});
+
+popoverPreloadAuto.addEventListener('change', function() {
+	preloadAuto();
+});
+
+popoverSingleFirstPage.addEventListener('change', function() { //only applicable to widescreen devices
+	buildSpreadMap();
+	updateDisplay();
 
 });
 
 //I haven't made this do anything yet because the logic is too headachey
 popoverHalfTurn.addEventListener('change', function() {
-	halfTurn = popoverHalfTurn.checked;
-
-	if (halfTurn === false) {
+	if (popoverHalfTurn.checked === false) {
 		isHalfTurned = false;
 	}
 
@@ -364,7 +516,7 @@ popoverHalfTurn.addEventListener('change', function() {
 popoverTurnArea.addEventListener('click', function() {
 	/* Ideas...
 	popoverTurnArea.blur();
-	settingsPopover.hidePopover(); //this was intuitive; didn't even need a tutorial
+	settingsButton.click();
 
 	function outOfSight(erasedElement) { //there was definitely a much easier way of doing this
 		erasedElement.style.pointerEvents = 'none';
@@ -382,17 +534,24 @@ popoverTurnArea.addEventListener('click', function() {
 });
 
 popoverReset.addEventListener('click', function() {
+	popoverFastMode.checked = false;
 	popoverSingleFirstPage.checked = false;
 	popoverHalfTurn.checked = false;
 
-	singleFirstPage = false;
-	halfTurn = false;
+	getOutputScale();
+
 	isHalfTurned = false;
 
-	if (pdfDocGlobal !== null) {
-		buildSpreadMap();
-		updateDisplay();
-	}
-	
+	buildSpreadMap();
+	updateDisplay();
+
+});
+
+popoverPreloadAll.addEventListener('click', async function() {
+	popoverPreloadAll.disabled = true;
+	await preloadAll(1);
+	popoverPreloadAll.textContent = 'Preloaded successfully!'
+	popoverFastMode.checked = false;
+	popoverPreloadAuto.checked = false;
 
 });
