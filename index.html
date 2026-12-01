@@ -51,7 +51,7 @@
 		<h3>Settings</h3>
 		<ul class="popover-ul" id="settings-list">
 			<li id="fastmode">
-				<span>Low graphics mode</span>
+				<span>Performance mode</span>
 				<span><label class="switch">
 					<input type="checkbox" id="fastmode-toggle">
 					<span class="slider"></span>
@@ -85,13 +85,13 @@
 				<button class="settingslist-button" id="reset-button">Reset all settings</button>
 			</li>
 			<li id="preloadall">
-				<button class="settingslist-button" id="preloadall-button" disabled>Preload all (for small PDFs)</button>
+				<button class="settingslist-button" id="preloadall-button" disabled>Preload all</button>
 			</li>
 		</ul>
 
 	</div>
 
-	<div id="page-preview">	
+	<div id="preview-menu">	
 		<header class="previewbar" id="preview-topbar">
 			<div class="bar-section" id="previewtop-left">
 				<button class="icon-button" id="close-preview" title="Close preview">×</button>
@@ -107,8 +107,9 @@
 		<div id="preview-canvascontainer"></div>
 
 		<footer class="previewbar" id="preview-bottombar">
-			<button class="previewaction-button" id="crop-button">Crop page</button>
-			<!--Autocrop? Copy, paste, add, delete?-->
+			<button class="previewaction-button" id="go-button">Go to page</button>
+			<button class="previewaction-button" id="crop-button" disabled>Crop page</button>
+			<!--Crop disabled for now. Autocrop? Copy, paste, add, delete?-->
 		</footer>
 	</div>
 

@@ -256,7 +256,7 @@ input:checked + .slider:before {
   cursor: pointer;
 }
 
-#page-preview {
+#preview-menu {
   position: fixed;
   inset: 0;
   background-color: white;
@@ -267,6 +267,7 @@ input:checked + .slider:before {
 
 #preview-canvascontainer {
   flex: 1;
+  overflow-x: hidden;
   overflow-y: auto;
   background-color: rgba(0,0,0,0.1);
 
@@ -274,7 +275,27 @@ input:checked + .slider:before {
   place-items: center;
   justify-content: space-evenly;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+}
 
+.preview-page {
+  height: 100%;
+  width: 100%;
+  border-radius: 1dvh;
+  border: none;
+  padding: 4px;
+  background-color: rgba(255,255,255,0.5);
+  font-family: "EB Garamond", Garamond, serif;
+  font-weight: normal;
+  font-size: 1em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.preview-selected {
+  background-color: rgba(0,0,255,0.1);
 }
 
 #preview-bottombar {
@@ -307,7 +328,10 @@ input:checked + .slider:before {
 
 /*for mobile specifically*/
 button {
+  touch-action: manipulation;
+
   -webkit-tap-highlight-color: transparent;
   user-select: none;
-  -webkit-user-select: none; 
+  -webkit-user-select: none;
+  outline: none;
 }

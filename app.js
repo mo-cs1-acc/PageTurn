@@ -12,6 +12,7 @@ let spreadMap = [];
 let spreadStart = 0;
 let wideScreen = document.documentElement.clientWidth > document.documentElement.clientHeight; //does not take zoom into account
 let outputScale = 1;
+let previewRenderedDoc = null;
 
 let settingsPopoverVisible = false; //tracks if popover is visible
 let preloadTimeout = null; //similar to resizeTimeout, actually basically just a copy
@@ -42,9 +43,15 @@ const previewButton = document.getElementById('preview');
 const exportButton = document.getElementById('pdf-export');
 const settingsButton = document.getElementById('settings');
 
-const pagePreview = document.getElementById('page-preview');
+//preview
+const previewMenu = document.getElementById('preview-menu');
 const closePreview = document.getElementById('close-preview');
-const previewSelected = []; //the selected pages within preview
+const previewContainer = document.getElementById('preview-canvascontainer');
+//preview buttons
+const previewGo = document.getElementById('go-button');
+const previewCrop = document.getElementById('crop-button');
+// not using this
+// const previewSelected = []; //the selected pages within preview
 
 const popoverOverlay = document.getElementById('popover-overlay');
 
@@ -90,14 +97,11 @@ function buildSpreadMap() {
     }
 }
 
-function renderPage(page, pageDiv, pagesPerSpread) {
+function renderPage(page, pageDiv, parameterScale, availableWidth, availableHeight) {
 	const canvas = pageDiv.querySelector('canvas');
 	const ctx = canvas.getContext('2d'); //alpha false speeds up load, but looks bad here so no need
   
   	const unscaledViewport = page.getViewport({scale: 1});
-
-	const availableWidth = (document.documentElement.clientWidth-10)/pagesPerSpread;
-	const availableHeight = document.documentElement.clientHeight - 10;
 
 	const scaleX = availableWidth / unscaledViewport.width;
 	const scaleY = availableHeight / unscaledViewport.height;
@@ -106,13 +110,13 @@ function renderPage(page, pageDiv, pagesPerSpread) {
 	const viewport = page.getViewport({scale: fitScale});
 
 	//crispy
-	canvas.height = Math.floor(viewport.height * outputScale);
-	canvas.width = Math.floor(viewport.width * outputScale);
+	canvas.height = Math.floor(viewport.height * parameterScale);
+	canvas.width = Math.floor(viewport.width * parameterScale);
 
 	canvas.style.width = Math.floor(viewport.width) + "px";
 	canvas.style.height = Math.floor(viewport.height) + "px";
 
-	const transform = [outputScale, 0, 0, outputScale, 0, 0];
+	const transform = [parameterScale, 0, 0, parameterScale, 0, 0];
 
 	return page.render({canvasContext: ctx, transform: transform, viewport: viewport}).promise; //this is simpler than prev code
 }
@@ -134,8 +138,12 @@ async function updateDisplay() {
 		.map (function() {return '<div class="page"><canvas></canvas></div>'})
 		.join('');
 
+	//uses these values as parameters
+	const availableWidth = (document.documentElement.clientWidth-10)/pagesPerSpread;
+	const availableHeight = document.documentElement.clientHeight - 10;
+	
 	const renderPromises = pages.map(function(page,index) {
-		return renderPage(page, container.children[index], pages.length);
+		return renderPage(page, container.children[index], outputScale, availableWidth, availableHeight);
 	});
 
 	await Promise.all(renderPromises);
@@ -204,13 +212,14 @@ pdfInput.addEventListener('change', function() {
 			pageRange.style.display = 'initial';
 			pageRange.max = pdfDocGlobal.numPages;
 			pageRange.value = 1;
+			previewRenderedDoc = null;
 			pageInfo.innerHTML = 'Page <input type="text" inputmode="numeric" id="page-num" /> of <span id="page-count"></span>';
 			pageNum = document.getElementById('page-num');
 			pageCount = document.getElementById('page-count');  
 			pageNum.style.width = String(pdfDocGlobal.numPages).length + "ch"; //ch is pretty nice for a monospaced font
 			pageCount.textContent = pdfDocGlobal.numPages;
 			popoverPreloadAll.disabled = false;
-			popoverPreloadAll.textContent = 'Preload all (for small PDFs)';
+			popoverPreloadAll.textContent = 'Preload all';
 
 			//loads all PDFs to minimise delay
 			const pagePromises = [];
@@ -427,19 +436,77 @@ pageInfo.addEventListener('change', function(e) {
 
 });
 
+async function populatePreview() {
+	const currentDoc = pdfDocGlobal;
+	previewRenderedDoc = pdfDocGlobal;
+
+	previewContainer.innerHTML = pagesCache
+		.map(function(_, index) { //apparently the underscore makes the editor understand it's not used
+			//backticks are fun
+			return `<button type="button" class="preview-page" id="${index}">
+						<canvas></canvas>
+						<br>
+						<span class="preview-pagenum">Page ${index + 1}</span>
+					</button>`;
+		})
+		.join('');
+
+	//Sequential render
+	for (let i = 0; i < pagesCache.length; i++) {
+		if (currentDoc !== pdfDocGlobal) { //break from for loop on new upload
+			previewRenderedDoc = null;
+			break;
+		}
+		await renderPage(pagesCache[i], previewContainer.children[i], 1, 140, 140);
+	}
+
+}
+
+function selectPreviewPage(pageId) {
+	const selectedPage = document.getElementById(pageId);
+	const prevSelect = document.querySelector('.preview-selected'); //finally reusing this after the viewport thing
+	if (prevSelect) { //only runs if prevSelect is not null
+		prevSelect.classList.remove('preview-selected');
+	}
+
+	selectedPage.classList.add('preview-selected');
+	
+}
+
 previewButton.addEventListener('click', function() {
 	if (!pdfDocGlobal) return;
-	pagePreview.style.display = 'flex';
+	previewMenu.style.display = 'flex';
 
 	//populate the preview-canvascontainer
-
-
+	if (previewRenderedDoc !== pdfDocGlobal) {
+		populatePreview();
+	}
+	selectPreviewPage(currentSpreadIndex);
 });
 
 closePreview.addEventListener('click', function() {
-	pagePreview.style.display = 'none';
+	previewMenu.style.display = 'none';
 
 })
+
+previewContainer.addEventListener('click', function(e) {
+	const clickedPage = e.target.closest('.preview-page')
+	if (!clickedPage) return; //apparently closest isn't actually the closest it's just going up DOM
+	
+	selectPreviewPage(clickedPage.id);
+
+});
+
+previewGo.addEventListener('click', function() {
+	previewGo.blur(); //don't think it's necessary but sure
+	const currentSelect = document.querySelector('.preview-selected');
+	
+	//actually goes to the page now
+	closePreview.click();
+	currentSpreadIndex = parseInt(currentSelect.id, 10); //the id is a string
+	updateDisplay();
+
+});
 
 exportButton.addEventListener('click', async function() { //downloads for user, thank you tutorial!
 	exportButton.blur();
@@ -548,6 +615,8 @@ popoverReset.addEventListener('click', function() {
 });
 
 popoverPreloadAll.addEventListener('click', async function() {
+	const preloadConfirm = confirm('Only recommended for short PDFs. Continue?');
+	if (preloadConfirm===false) return;
 	popoverPreloadAll.disabled = true;
 	await preloadAll(1);
 	popoverPreloadAll.textContent = 'Preloaded successfully!'
