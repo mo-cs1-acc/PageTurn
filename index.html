@@ -30,7 +30,7 @@
 
 		<footer class="bar" id="bottom-bar">
 			<div class="bar-section" id="bottom-left">
-				<button class="icon-button" id="preview" title="Preview pages">⧉</button>
+				<button class="icon-button" id="preview" title="Preview pages" disabled>⧉</button>
 				<input type="file" accept=".pdf, application/pdf" id="pdf-upload" hidden/>
 				<label class="icon-button" id="upload-visible" title="Upload" for="pdf-upload">↥</label>
 			</div>
@@ -38,7 +38,7 @@
 				<h2><span id="page-info">Upload PDF</span></h2>
 			</div>
 			<div class="bar-section" id="bottom-right">
-				<button class="icon-button" id="pdf-export" title="Export">⤓</button>
+				<button class="icon-button" id="pdf-export" title="Export" disabled>⤓</button>
 				<button class="icon-button" id="settings" title="Settings">⚙</button>
 			</div>
 		</footer>
@@ -97,7 +97,7 @@
 				<button class="icon-button" id="close-preview" title="Close preview">×</button>
 			</div>
 			<div class="bar-section" id="previewtop-center">
-				<h1><span class="preview-text">Select pages</span></h1>
+				<h1><span class="preview-text">Select page</span></h1>
 			</div>
 			<div class="bar-section" id="previewtop-right">
 
@@ -107,9 +107,17 @@
 		<div id="preview-canvascontainer"></div>
 
 		<footer class="previewbar" id="preview-bottombar">
-			<button class="previewaction-button" id="go-button">Go to page</button>
-			<button class="previewaction-button" id="crop-button" disabled>Crop page</button>
-			<!--Crop disabled for now. Autocrop? Copy, paste, add, delete?-->
+			<div class="bar-section" id="previewbottom-left">
+				<button class="icon-button" id="prev-50" title="Previous 50 pages" disabled>«</button>
+			</div>
+			<div class="bar-section" id="previewbottom-center">
+				<button class="previewaction-button" id="go-button">Go to page</button>
+				<button class="previewaction-button" id="crop-button" disabled>Crop page</button>
+				<!--Crop disabled for now. Autocrop? Copy, paste, add, delete?-->
+			</div>
+			<div class="bar-section" id="previewbottom-right">
+				<button class="icon-button" id="next-50" title="Next 50 pages">»</button>
+			</div>
 		</footer>
 	</div>
 

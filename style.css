@@ -3,6 +3,10 @@ body {
   overflow: hidden;
   font-family: "EB Garamond", Garamond, serif;
   font-variant-numeric: tabular-nums;
+
+
+  touch-action: manipulation;
+  -ms-touch-action: manipulation;
 }
 
 h2 {
@@ -38,6 +42,7 @@ h3 {
   height: 100dvh;
   background-color: rgba(0,0,0,0.5);
   opacity: 0;
+  transition: opacity 200ms;
   cursor: pointer;
 
   /*for the arrows specifically*/
@@ -117,12 +122,12 @@ h3 {
   box-sizing: border-box; /*prevents padding from breaking it*/
 }
 
-#bottom-left, #previewtop-left {
+#bottom-left, #previewtop-left, #previewbottom-left {
   justify-content: flex-start;
   padding-left: 1.5dvh;
 }
 
-#bottom-right, #previewtop-right {
+#bottom-right, #previewtop-right, #previewbottom-right {
   justify-content: flex-end;
   padding-right: 1.5dvh;
 }
@@ -170,6 +175,7 @@ h3 {
   box-sizing: border-box;
   border-radius: 1dvh;
   z-index: 3;
+  pointer-events: none;
 
   right: calc(1.5dvh + 0.5dvw);
   bottom: 11.5dvh;
@@ -286,6 +292,7 @@ input:checked + .slider:before {
   border-radius: 1dvh;
   border: none;
   padding: 4px;
+  scroll-margin-top: 16px;
   background-color: rgba(255,255,255,0.5);
   font-family: "EB Garamond", Garamond, serif;
   font-weight: normal;
@@ -328,8 +335,6 @@ input:checked + .slider:before {
 
 /*for mobile specifically*/
 button {
-  touch-action: manipulation;
-
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;

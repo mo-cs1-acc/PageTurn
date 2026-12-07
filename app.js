@@ -13,6 +13,7 @@ let spreadStart = 0;
 let wideScreen = document.documentElement.clientWidth > document.documentElement.clientHeight; //does not take zoom into account
 let outputScale = 1;
 let previewRenderedDoc = null;
+let currentPreviewIndex = 0; //current index of 50-page preview display
 
 let settingsPopoverVisible = false; //tracks if popover is visible
 let preloadTimeout = null; //similar to resizeTimeout, actually basically just a copy
@@ -48,6 +49,8 @@ const previewMenu = document.getElementById('preview-menu');
 const closePreview = document.getElementById('close-preview');
 const previewContainer = document.getElementById('preview-canvascontainer');
 //preview buttons
+const previewPrev = document.getElementById('prev-50');
+const previewNext = document.getElementById('next-50');
 const previewGo = document.getElementById('go-button');
 const previewCrop = document.getElementById('crop-button');
 // not using this
@@ -99,8 +102,8 @@ function buildSpreadMap() {
 
 function renderPage(page, pageDiv, parameterScale, availableWidth, availableHeight) {
 	const canvas = pageDiv.querySelector('canvas');
-	const ctx = canvas.getContext('2d'); //alpha false speeds up load, but looks bad here so no need
-  
+	const ctx = canvas.getContext('2d', {alpha: false});
+
   	const unscaledViewport = page.getViewport({scale: 1});
 
 	const scaleX = availableWidth / unscaledViewport.width;
@@ -113,10 +116,14 @@ function renderPage(page, pageDiv, parameterScale, availableWidth, availableHeig
 	canvas.height = Math.floor(viewport.height * parameterScale);
 	canvas.width = Math.floor(viewport.width * parameterScale);
 
-	canvas.style.width = Math.floor(viewport.width) + "px";
-	canvas.style.height = Math.floor(viewport.height) + "px";
+	canvas.style.width = Math.floor(viewport.width) + 'px';
+	canvas.style.height = Math.floor(viewport.height) + 'px';
 
 	const transform = [parameterScale, 0, 0, parameterScale, 0, 0];
+
+	//prevents black background even with alpha false, and AFTER the canvas resize
+	ctx.fillStyle = 'rgba(255,255,255,1)';
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
 
 	return page.render({canvasContext: ctx, transform: transform, viewport: viewport}).promise; //this is simpler than prev code
 }
@@ -185,13 +192,15 @@ pdfInput.addEventListener('change', function() {
 	if (!file) return;
 
 	//checks PDF, should not be necessary after accept attribute in HTML
-	if (file.type !== "application/pdf") {
-		alert("File is not a PDF.");
-		pdfInput.value="";
+	if (file.type !== 'application/pdf') {
+		alert('File is not a PDF.');
+		pdfInput.value='';
 		return;
 	}
 
-	pdfDocGlobal = null; //resets pdfDocGlobal, might change later
+	pdfDocGlobal = null;
+	container.innerHTML = '';
+	previewContainer.innerHTML = '';
 
 	isHalfTurned = false;
 
@@ -209,14 +218,17 @@ pdfInput.addEventListener('change', function() {
 		pdfjsLib.getDocument({data: arrayBuffer, wasmUrl}).promise.then(async function(pdfDocument) {
 			pdfDocGlobal = pdfDocument;
 			currentSpreadIndex = 0;
+			previewButton.disabled = false;
+			exportButton.disabled = false;
 			pageRange.style.display = 'initial';
 			pageRange.max = pdfDocGlobal.numPages;
 			pageRange.value = 1;
 			previewRenderedDoc = null;
+			currentPreviewIndex = 0;
 			pageInfo.innerHTML = 'Page <input type="text" inputmode="numeric" id="page-num" /> of <span id="page-count"></span>';
 			pageNum = document.getElementById('page-num');
 			pageCount = document.getElementById('page-count');  
-			pageNum.style.width = String(pdfDocGlobal.numPages).length + "ch"; //ch is pretty nice for a monospaced font
+			pageNum.style.width = String(pdfDocGlobal.numPages).length + 'ch'; //ch is pretty nice for a monospaced font
 			pageCount.textContent = pdfDocGlobal.numPages;
 			popoverPreloadAll.disabled = false;
 			popoverPreloadAll.textContent = 'Preload all';
@@ -297,7 +309,7 @@ async function preloadAuto() {
 
 	//probably should be a function
 	const canvas = document.createElement('canvas');
-	const ctx = canvas.getContext('2d', { alpha: false });
+	const ctx = canvas.getContext('2d', {alpha: false});
 
 	for (let i = 0; i < preloadPages.length; i++) {
 		if (currentDoc !== pdfDocGlobal || currentSpread !== spreadStart) break;
@@ -376,11 +388,9 @@ pageBackward.addEventListener('click', function() {
 	pageBackward.blur();
 	if (pdfDocGlobal !== null && currentSpreadIndex > 0) {
 		clearTimeout(backButtonTimeout);
-		pageBackward.style.transition = 'opacity 400ms';
 		pageBackward.style.opacity = '1';
 		prevSpread();
 		backButtonTimeout = setTimeout(function() {
-			pageBackward.style.transition = 'opacity 200ms';
 			pageBackward.style.opacity = '0';
 		}, 400);
 	}
@@ -391,11 +401,9 @@ pageForward.addEventListener('click', function() {
 	if (pdfDocGlobal !== null) {
 		if (canGoNextSpread()) {
 			clearTimeout(forButtonTimeout);
-			pageForward.style.transition = 'opacity 400ms';
 			pageForward.style.opacity = '1';
 			nextSpread();
 			forButtonTimeout = setTimeout(function() {
-				pageForward.style.transition = 'opacity 200ms';
 				pageForward.style.opacity = '0';
 			}, 400);
 		}
@@ -439,25 +447,31 @@ pageInfo.addEventListener('change', function(e) {
 async function populatePreview() {
 	const currentDoc = pdfDocGlobal;
 	previewRenderedDoc = pdfDocGlobal;
+	const startIndex = currentPreviewIndex*50
+	const pages = pagesCache.slice(startIndex, startIndex + 50);
 
-	previewContainer.innerHTML = pagesCache
+	previewContainer.innerHTML = pages
 		.map(function(_, index) { //apparently the underscore makes the editor understand it's not used
+			const docIndex = startIndex + index;
 			//backticks are fun
-			return `<button type="button" class="preview-page" id="${index}">
+			return `<button type="button" class="preview-page" id="${docIndex}">
 						<canvas></canvas>
 						<br>
-						<span class="preview-pagenum">Page ${index + 1}</span>
+						<span class="preview-pagenum">Page ${docIndex + 1}</span>
 					</button>`;
 		})
 		.join('');
 
 	//Sequential render
-	for (let i = 0; i < pagesCache.length; i++) {
+	for (let i = 0; i < pages.length; i++) {
 		if (currentDoc !== pdfDocGlobal) { //break from for loop on new upload
 			previewRenderedDoc = null;
 			break;
 		}
-		await renderPage(pagesCache[i], previewContainer.children[i], 1, 140, 140);
+		if (startIndex !== currentPreviewIndex*50) { //break on index change
+			break;
+		}
+		await renderPage(pages[i], previewContainer.children[i], 1, 140, 140);
 	}
 
 }
@@ -470,18 +484,34 @@ function selectPreviewPage(pageId) {
 	}
 
 	selectedPage.classList.add('preview-selected');
-	
 }
 
 previewButton.addEventListener('click', function() {
 	if (!pdfDocGlobal) return;
 	previewMenu.style.display = 'flex';
 
+	const previewIndex = Math.floor(currentSpreadIndex/50); //gets appropriate index as integer
+
 	//populate the preview-canvascontainer
-	if (previewRenderedDoc !== pdfDocGlobal) {
+	if (previewRenderedDoc !== pdfDocGlobal || currentPreviewIndex !== previewIndex) {
+		currentPreviewIndex = previewIndex;
+		
+		//uses same check as the buttons
+		if (currentPreviewIndex === 0) {
+			previewPrev.disabled = true;
+		} else {
+			previewPrev.disabled = false;
+		}
+		if ((currentPreviewIndex+1) * 50 >= pdfDocGlobal.numPages) {
+			previewNext.disabled = true;
+		} else {
+			previewNext.disabled = false;
+		}
+
 		populatePreview();
 	}
 	selectPreviewPage(currentSpreadIndex);
+	document.getElementById(currentSpreadIndex).scrollIntoView(); //see selected, current page
 });
 
 closePreview.addEventListener('click', function() {
@@ -497,8 +527,30 @@ previewContainer.addEventListener('click', function(e) {
 
 });
 
+previewPrev.addEventListener('click', function() {
+	currentPreviewIndex -= 1;
+	previewNext.disabled = false;
+	if (currentPreviewIndex === 0) { //disables if last previewIndex
+		previewPrev.disabled = true;
+	}
+	populatePreview();
+	selectPreviewPage(currentPreviewIndex*50);
+	previewContainer.scrollTo(0,0); //scrolls to top, and less complicated
+});
+
+previewNext.addEventListener('click', function() {
+	currentPreviewIndex += 1;
+	previewPrev.disabled = false;
+	if ((currentPreviewIndex+1) * 50 >= pdfDocGlobal.numPages) { //disables if last page is within current index
+		previewNext.disabled = true;
+	}
+	populatePreview();
+	selectPreviewPage(currentPreviewIndex*50);
+	previewContainer.scrollTo(0,0);
+});
+
 previewGo.addEventListener('click', function() {
-	previewGo.blur(); //don't think it's necessary but sure
+	previewGo.blur();
 	const currentSelect = document.querySelector('.preview-selected');
 	
 	//actually goes to the page now
@@ -519,7 +571,7 @@ exportButton.addEventListener('click', async function() { //downloads for user, 
 	const exportHyperlink = document.createElement('a');
 	exportHyperlink.href = exportUrl;
 	exportHyperlink.download = pdfDGName;
-	exportHyperlink.style.display = "none";
+	exportHyperlink.style.display = 'none';
 	document.body.appendChild(exportHyperlink);
 
 	exportHyperlink.click();
@@ -574,7 +626,7 @@ popoverSingleFirstPage.addEventListener('change', function() { //only applicable
 
 //I haven't made this do anything yet because the logic is too headachey
 popoverHalfTurn.addEventListener('change', function() {
-	if (popoverHalfTurn.checked === false) {
+	if (popoverHalfTurn.checked === false) { //turns off current half turn if it is half turned
 		isHalfTurned = false;
 	}
 
