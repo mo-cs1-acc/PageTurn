@@ -1,7 +1,7 @@
 //using /legacy/ fixed the error on mobile (and should work on old devices)
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs';
-const wasmUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/wasm/'; //Some IMSLP sheet music needs this, apparently
+const wasmUrl = './pdfjs-wasm-6.5.438/'; //Some IMSLP sheet music needs this, apparently
 
 let currentSpreadIndex = 0; //needed for two-page spread, this is the PAGE NUMBER.
 let pdfDocGlobal = null;
