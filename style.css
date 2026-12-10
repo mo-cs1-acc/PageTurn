@@ -42,7 +42,7 @@ h3 {
   height: 100dvh;
   background-color: rgba(0,0,0,0.5);
   opacity: 0;
-  transition: opacity 200ms;
+  transition: opacity 250ms;
   cursor: pointer;
 
   /*for the arrows specifically*/

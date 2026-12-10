@@ -62,6 +62,7 @@ const popoverOverlay = document.getElementById('popover-overlay');
 const settingsPopover = document.getElementById('settings-popover');
 const popoverFastMode = document.getElementById('fastmode-toggle');
 const popoverPreloadAuto = document.getElementById('preload-toggle')
+const popoverDpiCheck = document.getElementById('dpi-toggle');
 const popoverSingleFirstPage = document.getElementById('cover-onepage-toggle');
 const popoverHalfTurn = document.getElementById('halfturn-toggle');
 const popoverTurnArea = document.getElementById('turnarea-button');
@@ -112,14 +113,30 @@ function renderPage(page, pageDiv, parameterScale, availableWidth, availableHeig
 
 	const viewport = page.getViewport({scale: fitScale});
 
+	let trueScale = parameterScale; //otherwise parameterScale cannot be changed
+
 	//crispy
-	canvas.height = Math.floor(viewport.height * parameterScale);
-	canvas.width = Math.floor(viewport.width * parameterScale);
+	let targetHeight = viewport.height * trueScale; //could be parameterScale but no matter
+	let targetWidth = viewport.width * trueScale;
+
+	if (popoverDpiCheck.checked) {
+		//checks for side longer than 2500px, to reduce DPI
+		const maxPixels = 2500;
+		if (Math.max(targetHeight, targetWidth) > maxPixels) {
+			trueScale *= maxPixels / Math.max(targetHeight, targetWidth); //alters trueScale to account for lower DPI
+			//resets height/width to truescale
+			targetHeight = viewport.height * trueScale;
+			targetWidth = viewport.width * trueScale;
+		}
+	}
+
+	canvas.height = Math.floor(targetHeight);
+	canvas.width = Math.floor(targetWidth);
 
 	canvas.style.width = Math.floor(viewport.width) + 'px';
 	canvas.style.height = Math.floor(viewport.height) + 'px';
 
-	const transform = [parameterScale, 0, 0, parameterScale, 0, 0];
+	const transform = [trueScale, 0, 0, trueScale, 0, 0];
 
 	//prevents black background even with alpha false, and AFTER the canvas resize
 	ctx.fillStyle = 'rgba(255,255,255,1)';
@@ -356,9 +373,9 @@ function prevSpread() { //similar but different logic to getSpreadStart
 
 document.addEventListener('keyup',  function(e) {
 	if (pdfDocGlobal !== null && document.activeElement !== pageNum) {
-		if (canGoNextSpread() && (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowDown')) {
+		if (canGoNextSpread() && (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'PageDown')) {
 			nextSpread();
-		} else if (currentSpreadIndex > 0 && (e.code === 'ArrowLeft' || e.code === 'ArrowUp')) {
+		} else if (currentSpreadIndex > 0 && (e.code === 'ArrowLeft' || e.code === 'ArrowUp' || e.code === 'PageUp')) {
 			prevSpread();
 		}
 	}
@@ -471,7 +488,7 @@ async function populatePreview() {
 		if (startIndex !== currentPreviewIndex*50) { //break on index change
 			break;
 		}
-		await renderPage(pages[i], previewContainer.children[i], 1, 140, 140);
+		await renderPage(pages[i], previewContainer.children[i], 1.25, 140, 140);
 	}
 
 }
@@ -607,6 +624,7 @@ settingsButton.addEventListener('click', function() {
 popoverFastMode.addEventListener('change', function() {
 	if (popoverFastMode.checked === true) {
 		popoverPreloadAuto.checked = true;
+		popoverDpiCheck.checked = true;
 	}
 
 	getOutputScale();
@@ -616,6 +634,10 @@ popoverFastMode.addEventListener('change', function() {
 
 popoverPreloadAuto.addEventListener('change', function() {
 	preloadAuto();
+});
+
+popoverDpiCheck.addEventListener('change', function() {
+	updateDisplay();
 });
 
 popoverSingleFirstPage.addEventListener('change', function() { //only applicable to widescreen devices
@@ -654,6 +676,8 @@ popoverTurnArea.addEventListener('click', function() {
 
 popoverReset.addEventListener('click', function() {
 	popoverFastMode.checked = false;
+	popoverPreloadAuto.checked = true;
+	popoverDpiCheck.checked = true;
 	popoverSingleFirstPage.checked = false;
 	popoverHalfTurn.checked = false;
 
